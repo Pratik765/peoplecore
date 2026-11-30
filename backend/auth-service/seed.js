@@ -1,4 +1,3 @@
-require("dotenv").config();
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
@@ -41,71 +40,9 @@ const userProfileSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-/**
- * Build per-service MongoDB URI from the base MONGO_URI env var.
- * Safely handles unencoded passwords, Atlas SRV URIs, and query strings.
- */
-function getServiceUri(rawUri, dbName) {
-  if (!rawUri || rawUri.trim() === "") {
-    return `mongodb://127.0.0.1:27017/${dbName}`;
-  }
-
-  let uri = rawUri.trim();
-
-  if (uri.includes("<") && uri.includes(">")) {
-    uri = uri.replace(/<([^>]+)>@?/g, (match, pass) => `${encodeURIComponent(pass)}@`);
-  }
-
-  if (uri.startsWith("mongodb://") || uri.startsWith("mongodb+srv://")) {
-    const protocolIndex = uri.indexOf("://");
-    const protocol = uri.substring(0, protocolIndex);
-    const afterProtocol = uri.substring(protocolIndex + 3);
-
-    let pathAndQuery = "";
-    let authAndHost = afterProtocol;
-    if (afterProtocol.includes("/")) {
-      const slashIndex = afterProtocol.indexOf("/");
-      authAndHost = afterProtocol.substring(0, slashIndex);
-      pathAndQuery = afterProtocol.substring(slashIndex + 1);
-    } else if (afterProtocol.includes("?")) {
-      const questionIndex = afterProtocol.indexOf("?");
-      authAndHost = afterProtocol.substring(0, questionIndex);
-      pathAndQuery = "?" + afterProtocol.substring(questionIndex + 1);
-    }
-
-    let query = "";
-    if (pathAndQuery.includes("?")) {
-      query = pathAndQuery.substring(pathAndQuery.indexOf("?"));
-    }
-
-    if (authAndHost.includes("@")) {
-      const lastAtIndex = authAndHost.lastIndexOf("@");
-      const auth = authAndHost.substring(0, lastAtIndex);
-      const host = authAndHost.substring(lastAtIndex + 1);
-
-      if (auth.includes(":")) {
-        const firstColonIndex = auth.indexOf(":");
-        const user = decodeURIComponent(auth.substring(0, firstColonIndex).replace(/^[<]+|[>]+$/g, ""));
-        const pass = decodeURIComponent(auth.substring(firstColonIndex + 1).replace(/^[<]+|[>]+$/g, ""));
-        const safeAuth = `${encodeURIComponent(user)}:${encodeURIComponent(pass)}`;
-        return `${protocol}://${safeAuth}@${host}/${dbName}${query}`;
-      }
-      return `${protocol}://${auth}@${host}/${dbName}${query}`;
-    }
-
-    return `${protocol}://${authAndHost}/${dbName}${query}`;
-  }
-
-  return `mongodb://127.0.0.1:27017/${dbName}`;
-}
-
 async function seed() {
-  const BASE_URI = process.env.MONGO_URI || "mongodb://127.0.0.1:27017";
-  const authUri = getServiceUri(BASE_URI, "pc_auth_db");
-  const userUri = getServiceUri(BASE_URI, "pc_user_db");
-
-  const authConn = await mongoose.createConnection(authUri).asPromise();
-  const userConn = await mongoose.createConnection(userUri).asPromise();
+  const authConn = await mongoose.createConnection("mongodb://127.0.0.1:27017/pc_auth_db").asPromise();
+  const userConn = await mongoose.createConnection("mongodb://127.0.0.1:27017/pc_user_db").asPromise();
 
   console.log("Connected to pc_auth_db and pc_user_db for seeding...");
 
@@ -353,5 +290,5 @@ async function seed() {
 
 seed().catch((err) => {
   console.error("Seeding error:", err);
-  process.exit(0); // Don't crash startup if seed fails
+  process.exit(1);
 });
