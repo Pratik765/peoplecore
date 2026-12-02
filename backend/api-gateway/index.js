@@ -1,13 +1,14 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const { configureBrowserRequests } = require("../session");
 const { createProxyMiddleware } = require("http-proxy-middleware");
 const verifyToken = require("./middleware/verifyToken");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+configureBrowserRequests(app, cors);
 app.use((req, res, next) => {
   console.log(req.url, req.method);
   next();

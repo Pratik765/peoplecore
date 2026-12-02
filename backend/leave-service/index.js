@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const { configureBrowserRequests } = require("../session");
 const connectDB = require("./config/db");
 const verifyToken = require("./middleware/verifyToken");
 const authorizeRoles = require("./middleware/authorizeRoles");
@@ -33,13 +34,13 @@ const getUsersByRole = async (roles) => {
 };
 
 // Helper: Fire-and-forget notification to notification-service
-const sendNotification = async (token, { userId, type, title, message, metadata }) => {
+const sendNotification = async (sessionCookie, { userId, type, title, message, metadata }) => {
   try {
     await fetch(`${NOTIFICATION_SERVICE_URL}/notifications`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: token,
+        Cookie: sessionCookie,
       },
       body: JSON.stringify({ userId, type, title, message, metadata }),
     });
@@ -52,7 +53,7 @@ const sendNotification = async (token, { userId, type, title, message, metadata 
 connectDB();
 
 // Middlewares
-app.use(cors());
+configureBrowserRequests(app, cors);
 app.use(express.json());
 
 app.use((req, res, next) => {
@@ -108,9 +109,9 @@ app.post("/leaves", async (req, res) => {
     // Notify HR / Admins
     try {
       const hrUsers = await getUsersByRole(["ADMIN", "HR"]);
-      const token = req.headers.authorization;
+      const sessionCookie = req.sessionCookie;
       for (const hr of hrUsers) {
-        sendNotification(token, {
+        sendNotification(sessionCookie, {
           userId: hr._id,
           type: "LEAVE_APPLIED",
           title: `📝 New Leave Application (${lrid})`,
@@ -173,7 +174,7 @@ app.put("/leaves/:id/approve", authorizeRoles("ADMIN", "HR"), async (req, res) =
     }
 
     // Send notification to employee
-    sendNotification(req.headers.authorization, {
+    sendNotification(req.sessionCookie, {
       userId: leave.employeeId,
       type: "LEAVE_APPROVED",
       title: "Leave Approved! ✅",
@@ -210,7 +211,7 @@ app.put("/leaves/:id/reject", authorizeRoles("ADMIN", "HR"), async (req, res) =>
     }
 
     // Send notification to employee
-    sendNotification(req.headers.authorization, {
+    sendNotification(req.sessionCookie, {
       userId: leave.employeeId,
       type: "LEAVE_REJECTED",
       title: "Leave Request Declined ❌",

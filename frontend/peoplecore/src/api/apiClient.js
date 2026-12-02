@@ -1,22 +1,12 @@
-// Universal API fetch wrapper with token injection and error handling
-
-export const getAuthToken = () => {
-  const token = localStorage.getItem("token");
-  if (!token) return "";
-  return token.startsWith("Bearer ") ? token : `Bearer ${token}`;
-};
-
 export const apiFetch = async (url, options = {}) => {
-  const token = getAuthToken();
-
   const headers = {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: token } : {}),
     ...options.headers,
   };
 
   const config = {
     ...options,
+    credentials: "include",
     headers,
   };
 

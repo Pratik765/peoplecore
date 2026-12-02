@@ -22,3 +22,7 @@ export const verifyOtp = (otpData) => {
   });
 };
 
+
+export const fetchSession = (signal) => apiFetch(API_BASE_URLS.AUTH + "/session", { signal });
+
+export const logoutUser = () => apiFetch(API_BASE_URLS.AUTH + "/logout", { method: "POST" });

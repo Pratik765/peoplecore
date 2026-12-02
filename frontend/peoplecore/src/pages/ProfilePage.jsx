@@ -17,7 +17,7 @@ import { User, Mail, Save, Building2, Phone, MapPin, Layers } from "lucide-react
 
 export function ProfilePage() {
   const { isLight } = useTheme();
-  const { user, token, role: userRole } = useAuth();
+  const { user, role: userRole } = useAuth();
   const reduxDispatch = useDispatch();
 
   const [loading, setLoading] = useState(true);
@@ -65,7 +65,7 @@ export function ProfilePage() {
       const updated = await updateMyProfile(payload);
       setSuccessMsg("Profile details saved successfully!");
       if (updated && reduxDispatch) {
-        reduxDispatch(userAction.login({ token, user: { ...user, name, email } }));
+        reduxDispatch(userAction.login({ user: { ...user, name, email } }));
       }
     } catch (err) {
       setErrorMsg(err.message || "Failed to update profile.");

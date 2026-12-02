@@ -1,8 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { jwtDecode } from "jwt-decode";
 import { userAction } from "./store/userSlice";
-import { fetchMyProfile } from "./api/userApi";
+import { fetchSession } from "./api/authApi";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
@@ -12,6 +11,7 @@ function App() {
   const user = useSelector((store) => store.user);
   const theme = useSelector((store) => store.theme) || "dark";
   const location = useLocation();
+  const [checkingSession, setCheckingSession] = useState(true);
 
   // Sync document root class for Tailwind CSS & theme tokens
   useEffect(() => {
@@ -26,64 +26,25 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    localStorage.removeItem("token");
+    const controller = new AbortController();
 
-    if (token) {
-      try {
-        const decoded = jwtDecode(token.replace("Bearer ", ""));
-        if (!decoded || !decoded.userId) {
-          throw new Error("Invalid token format");
-        }
+    fetchSession(controller.signal)
+      .then((session) => {
+        if (!controller.signal.aborted) dispatch(userAction.login(session));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) dispatch(userAction.logout());
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckingSession(false);
+      });
 
-        // Fetch full dynamic profile details from user-service
-        fetchMyProfile()
-          .then((data) => {
-
-            if (data) {
-              dispatch(
-                userAction.login({
-                  token,
-                  user: {
-                    _id: data._id,
-                    name: data.name,
-                    email: data.email,
-                    role: data.role,
-                    status: data.status,
-                  },
-                })
-              );
-            } else {
-              dispatch(
-                userAction.login({
-                  token,
-                  user: {
-                    _id: decoded.userId,
-                    role: decoded.role,
-                  },
-                })
-              );
-            }
-          })
-          .catch(() => {
-            dispatch(
-              userAction.login({
-                token,
-                user: {
-                  _id: decoded.userId,
-                  role: decoded.role,
-                },
-              })
-            );
-          });
-      } catch (err) {
-        localStorage.removeItem("token");
-        dispatch(userAction.logout());
-      }
-    }
+    return () => controller.abort();
   }, [dispatch]);
 
   const isAuthPage = ["/", "/signup", "/verify-otp"].includes(location.pathname);
-  const isLoggedIn = !!user?.token;
+  const isLoggedIn = !!user?.user;
   const showNavAndSidebar = isLoggedIn && !isAuthPage;
 
   return (
@@ -98,7 +59,7 @@ function App() {
       <div className={showNavAndSidebar ? "lg:pl-64 transition-all duration-300 flex flex-col min-h-screen" : ""}>
         {showNavAndSidebar && <Navbar />}
         <div className="flex-1">
-          <Outlet />
+          {checkingSession ? <p role="status">Checking session…</p> : <Outlet />}
         </div>
       </div>
     </div>

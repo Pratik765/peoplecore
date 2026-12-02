@@ -5,8 +5,9 @@ const app = express();
 const User = require("./models/user");
 const verifyToken = require("./middleware/verifyToken");
 const cors = require("cors");
+const { configureBrowserRequests } = require("../session");
 
-app.use(cors());
+configureBrowserRequests(app, cors);
 // Increased body size limit for base64 profile pictures
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));

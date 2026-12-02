@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const { configureBrowserRequests } = require("../session");
 const connectDB = require("./config/db");
 const verifyToken = require("./middleware/verifyToken");
 const Notification = require("./models/notification");
@@ -12,7 +13,7 @@ const PORT = process.env.PORT || 5005;
 connectDB();
 
 //! Middlewares
-app.use(cors());
+configureBrowserRequests(app, cors);
 app.use(express.json());
 app.use((req, res, next) => {
   console.log(req.url, req.method);

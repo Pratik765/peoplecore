@@ -4,13 +4,19 @@ require("dotenv").config({
 });
 const exp = require("express");
 const ai = require("./config/gemini");
+const connectDB = require("./config/db");
+const verifyToken = require("./middleware/verifyToken");
 
 const app = exp();
 const PORT = Number(process.env.PORT || 5009);
 const MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+const LEAVE_SERVICE_URL = process.env.LEAVE_SERVICE_URL || "http://localhost:5006";
 
 // ! Middlewares
 app.disable("x-powered-by");
+
+//! Database connection
+connectDB();
 
 // ! Routes
 app.get("/health", (req, res) => {
@@ -19,7 +25,7 @@ app.get("/health", (req, res) => {
   });
 });
 
-app.post("/ai/chat", exp.json(), async (req, res) => {
+app.post("/ai/chat", exp.json(), verifyToken, async (req, res) => {
   const { message } = req.body || {};
   if (typeof message !== "string" || !message.trim()) {
     return res.status(400).json({
@@ -27,10 +33,52 @@ app.post("/ai/chat", exp.json(), async (req, res) => {
     });
   }
 
+  let leaves;
+  try {
+    const leaveResponse = await fetch(new URL("/leaves/my", LEAVE_SERVICE_URL), {
+      headers: { Cookie: req.sessionCookie },
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (leaveResponse.status === 401 || leaveResponse.status === 403) {
+      return res.status(leaveResponse.status).json({
+        message: "Unable to access your leave requests",
+      });
+    }
+
+    if (!leaveResponse.ok) {
+      throw new Error("Leave service request failed");
+    }
+
+    leaves = await leaveResponse.json();
+    if (!Array.isArray(leaves)) {
+      throw new Error("Invalid leave service response");
+    }
+  } catch {
+    console.error("Leave service request failed");
+    return res.status(502).json({
+      message: "Unable to fetch your leave requests",
+    });
+  }
+
+  const leaveRequests = leaves.map((leave) => ({
+    requestId: leave.lrid,
+    leaveType: leave.leaveType,
+    startDate: leave.start_date,
+    endDate: leave.end_date,
+    totalDays: leave.totalDays,
+    status: leave.status,
+  }));
+  const pendingCount = leaveRequests.filter((leave) => leave.status === "PENDING").length;
+
   try {
     const aiRes = await ai.models.generateContent({
       model: MODEL,
-      contents: message,
+      contents: JSON.stringify({ question: message, pendingCount, leaveRequests }),
+      config: {
+        systemInstruction: "Answer the signed-in employee's questions about their leave requests using the supplied data. Distinguish request counts from total leave days. If the data cannot answer the question, say so.",
+      },
     });
 
     const reply = aiRes.text;

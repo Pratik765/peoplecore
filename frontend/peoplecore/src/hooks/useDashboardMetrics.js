@@ -12,7 +12,7 @@ import { Users, Clock, Activity, Shield, FileText, Calendar, Briefcase, CheckCir
 
 export const useDashboardMetrics = () => {
   const reduxDispatch = useDispatch();
-  const { user, role: userRole, userId, token } = useAuth();
+  const { user, role: userRole, userId, isLoggedIn } = useAuth();
   const { isLight } = useTheme();
 
   const [totalUsersCount, setTotalUsersCount] = useState(null);
@@ -29,13 +29,12 @@ export const useDashboardMetrics = () => {
 
     try {
       // 1. Fetch profile
-      if (token) {
+      if (isLoggedIn) {
         try {
           const profileData = await fetchMyProfile();
           if (profileData && !user?.name && profileData.name) {
             reduxDispatch(
               userAction.login({
-                token,
                 user: { ...user, name: profileData.name, email: profileData.email },
               })
             );
@@ -70,7 +69,7 @@ export const useDashboardMetrics = () => {
 
 
       // 4. Admin/HR Stats
-      if (token && (userRole === "ADMIN" || userRole === "HR")) {
+      if (isLoggedIn && (userRole === "ADMIN" || userRole === "HR")) {
         try {
           const usersData = await fetchAllUsers();
           usersCount = Array.isArray(usersData) ? usersData.length : (usersData?.users?.length ?? 2);
@@ -92,7 +91,7 @@ export const useDashboardMetrics = () => {
       setPendingRequestsCount(pendingCount);
       setIsLoading(false);
     }
-  }, [token, userId, userRole, reduxDispatch, user]);
+  }, [isLoggedIn, userId, userRole, reduxDispatch, user]);
 
   useEffect(() => {
     fetchDynamicMetrics();

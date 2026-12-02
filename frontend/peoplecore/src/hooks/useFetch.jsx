@@ -9,9 +9,7 @@ const useFetch = (url, initialState = []) => {
       async function loadData() {
         setLoading(true);
         const data = await fetch(url, {
-          headers: {
-            Authorization: localStorage.getItem("token"),
-          },
+          credentials: "include",
         });
         if (!data.ok) {
           throw new Error("Failed to fetch data");

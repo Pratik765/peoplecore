@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { logoutUser } from "../../api/authApi";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { userAction } from "../../store/userSlice";
@@ -16,10 +17,17 @@ export function Navbar() {
   const reduxDispatch = useDispatch();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    reduxDispatch(userAction.logout());
-    navigate("/");
+  const [logoutError, setLogoutError] = useState("");
+
+  const handleLogout = async () => {
+    setLogoutError("");
+    try {
+      await logoutUser();
+      reduxDispatch(userAction.logout());
+      navigate("/");
+    } catch (error) {
+      setLogoutError(error.message);
+    }
   };
 
   return (
@@ -54,6 +62,7 @@ export function Navbar() {
             </div>
           </div>
 
+          {logoutError && <span role="alert" className="text-xs text-red-500">{logoutError}</span>}
           {/* Prominent Sign Out Button */}
           <button
             type="button"

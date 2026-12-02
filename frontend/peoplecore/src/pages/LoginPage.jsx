@@ -54,7 +54,6 @@ export function LoginPage() {
       const res = await loginUser(state);
 
       setSuccessMsg("Signed in successfully! Redirecting...");
-      localStorage.setItem("token", `Bearer ${res.token}`);
       reduxDispatch(userAction.login(res));
 
       setTimeout(() => {

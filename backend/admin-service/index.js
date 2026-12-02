@@ -3,6 +3,7 @@ const express = require("express");
 const app = express();
 const router = express.Router();
 const cors = require("cors");
+const { configureBrowserRequests } = require("../session");
 const connectDB = require("./config/db");
 const verifyToken = require("./middleware/verifyToken");
 const authorizeRoles = require("./middleware/authorizeRoles");
@@ -75,13 +76,13 @@ const rejectUserInUserService = async (userId) => {
 };
 
 // Helper: Send a notification to the notification-service (fire-and-forget)
-const sendNotification = async (token, { userId, type, title, message, metadata }) => {
+const sendNotification = async (sessionCookie, { userId, type, title, message, metadata }) => {
   try {
     await fetch(`${NOTIFICATION_SERVICE_URL}/notifications`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: token,
+        Cookie: sessionCookie,
       },
       body: JSON.stringify({ userId, type, title, message, metadata }),
     });
@@ -95,7 +96,7 @@ connectDB();
 
 //! Middlewares
 app.use(requestLogger);
-app.use(cors());
+configureBrowserRequests(app, cors);
 app.use(express.json());
 app.use((req, res, next) => {
   console.log(req.url, req.method);
@@ -150,7 +151,7 @@ router.put("/approve-user/:id", authorizeRoles("ADMIN", "HR"), async (req, res) 
     const updatedUser = await approveUserInAuth(id, role);
     await approveUserInUserService(id, role);
     // Fire notification to the approved user
-    sendNotification(req.headers.authorization, {
+    sendNotification(req.sessionCookie, {
       userId: id,
       type: "ACCOUNT_APPROVED",
       title: "Account Approved! 🎉",
@@ -178,7 +179,7 @@ router.put("/reject-user/:id", authorizeRoles("ADMIN", "HR"), async (req, res) =
     const updatedUser = await rejectUserInAuth(id);
     await rejectUserInUserService(id);
     // Fire notification to the rejected user
-    sendNotification(req.headers.authorization, {
+    sendNotification(req.sessionCookie, {
       userId: id,
       type: "ACCOUNT_REJECTED",
       title: "Registration Request Declined",
@@ -232,9 +233,9 @@ router.post("/announcements", authorizeRoles("ADMIN", "HR"), async (req, res) =>
     // Notify all accepted users about new announcement
     try {
       const allUsers = await getUsers({ status: "ACCEPTED" });
-      const token = req.headers.authorization;
+      const sessionCookie = req.sessionCookie;
       for (const u of allUsers) {
-        sendNotification(token, {
+        sendNotification(sessionCookie, {
           userId: u._id,
           type: "ANNOUNCEMENT",
           title: `📢 ${title}`,

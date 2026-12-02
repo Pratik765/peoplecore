@@ -5,6 +5,7 @@ const router = express.Router();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const cors = require("cors");
+const { configureBrowserRequests, SESSION_COOKIE } = require("../session");
 
 const connectDB = require("./config/db");
 const user = require("./models/user");
@@ -14,7 +15,14 @@ const requestLogger = require("./middleware/accessLogger");
 const errorLogger = require("./middleware/errorLogger");
 const PORT = process.env.PORT || 5001;
 const JWT_SECRET = process.env.JWT_SECRET || "peoplecore_dev_jwt_secret";
-const USER_SERVICE_URL = process.env.USER_SERVICE_URL || "http://localhost:5004";
+const sessionCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+};
+const USER_SERVICE_URL =
+  process.env.USER_SERVICE_URL || "http://localhost:5004";
 
 const createUserProfile = async (profile) => {
   try {
@@ -24,7 +32,10 @@ const createUserProfile = async (profile) => {
       body: JSON.stringify(profile),
     });
     if (!res.ok) {
-      console.error("[AuthService] Failed to create user profile:", await res.text());
+      console.error(
+        "[AuthService] Failed to create user profile:",
+        await res.text(),
+      );
     }
   } catch (err) {
     console.error("[AuthService] User profile creation error:", err.message);
@@ -35,7 +46,7 @@ connectDB();
 
 //! Middlewares
 app.use(requestLogger);
-app.use(cors());
+configureBrowserRequests(app, cors);
 app.use(express.json());
 app.use((req, res, next) => {
   console.log(req.url, req.method);
@@ -114,17 +125,41 @@ app.post("/login", async (req, res) => {
       process.env.JWT_SECRET || JWT_SECRET,
       { expiresIn: "1d" },
     );
+    res.cookie(SESSION_COOKIE, token, {
+      ...sessionCookieOptions,
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+    res.set("Cache-Control", "no-store");
     res.status(200).json({
-      token,
       user: {
+        _id: existingUser._id,
+        email: existingUser.email,
         name: existingUser.name,
         role: existingUser.role,
       },
     });
   } catch (error) {
     console.error("Login Error:", error);
-    res.status(500).json({ message: "Internal server error: " + error.message });
+    res
+      .status(500)
+      .json({ message: "Internal server error: " + error.message });
   }
+});
+
+app.get("/session", verifyToken, async (req, res) => {
+  const account = await user
+    .findById(req.user.userId)
+    .select("name email role status isActive");
+  if (!account || !account.isActive || account.status !== "ACCEPTED") {
+    return res.status(401).json({ message: "Session is no longer valid" });
+  }
+  res.set("Cache-Control", "no-store");
+  res.status(200).json({ user: account });
+});
+
+app.post("/logout", (req, res) => {
+  res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
+  res.status(204).end();
 });
 
 app.get("/profile/:id", async (req, res) => {
@@ -146,11 +181,13 @@ app.get("/profile/:id", async (req, res) => {
 app.put("/internal/users/:id/approve", async (req, res) => {
   try {
     const { role } = req.body;
-    const updated = await user.findByIdAndUpdate(
-      req.params.id,
-      { role, status: "ACCEPTED" },
-      { new: true, runValidators: true }
-    ).select("-password");
+    const updated = await user
+      .findByIdAndUpdate(
+        req.params.id,
+        { role, status: "ACCEPTED" },
+        { new: true, runValidators: true },
+      )
+      .select("-password");
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.status(200).json(updated);
   } catch (error) {
@@ -161,11 +198,13 @@ app.put("/internal/users/:id/approve", async (req, res) => {
 // PUT /internal/users/:id/reject — Used by admin-service
 app.put("/internal/users/:id/reject", async (req, res) => {
   try {
-    const updated = await user.findByIdAndUpdate(
-      req.params.id,
-      { status: "REJECTED" },
-      { new: true, runValidators: true }
-    ).select("-password");
+    const updated = await user
+      .findByIdAndUpdate(
+        req.params.id,
+        { status: "REJECTED" },
+        { new: true, runValidators: true },
+      )
+      .select("-password");
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.status(200).json(updated);
   } catch (error) {

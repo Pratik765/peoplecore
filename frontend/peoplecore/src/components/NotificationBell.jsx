@@ -93,7 +93,7 @@ const timeAgo = (dateStr) => {
 function NotificationBell({ position = "sidebar" }) {
   const theme = useSelector((store) => store.theme) || "dark";
   const isLight = theme === "light";
-  const user = useSelector((store) => store.user);
+  const isLoggedIn = useSelector((store) => !!store.user.user);
   const { notifications, unreadCount } = useSelector(
     (store) => store.notification
   );
@@ -102,19 +102,14 @@ function NotificationBell({ position = "sidebar" }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  const token = user?.token || localStorage.getItem("token");
-
   // Fetch unread count on mount & poll every 30 seconds
   useEffect(() => {
-    if (!token) return;
+    if (!isLoggedIn) return;
 
     const fetchUnreadCount = async () => {
       try {
-        const authToken = token.startsWith("Bearer ")
-          ? token
-          : `Bearer ${token}`;
         const res = await fetch(`${NOTIFICATION_API}/notifications/unread-count`, {
-          headers: { Authorization: authToken },
+          credentials: "include",
         });
         if (res.ok) {
           const data = await res.json();
@@ -128,17 +123,14 @@ function NotificationBell({ position = "sidebar" }) {
     fetchUnreadCount();
     const interval = setInterval(fetchUnreadCount, 30000);
     return () => clearInterval(interval);
-  }, [token, dispatch]);
+  }, [isLoggedIn, dispatch]);
 
   // Fetch recent notifications when dropdown opens
   const fetchNotifications = async () => {
-    if (!token) return;
+    if (!isLoggedIn) return;
     try {
-      const authToken = token.startsWith("Bearer ")
-        ? token
-        : `Bearer ${token}`;
       const res = await fetch(`${NOTIFICATION_API}/notifications`, {
-        headers: { Authorization: authToken },
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -169,14 +161,11 @@ function NotificationBell({ position = "sidebar" }) {
 
   // Mark all as read
   const handleMarkAllRead = async () => {
-    if (!token) return;
+    if (!isLoggedIn) return;
     try {
-      const authToken = token.startsWith("Bearer ")
-        ? token
-        : `Bearer ${token}`;
       await fetch(`${NOTIFICATION_API}/notifications/read-all`, {
         method: "PUT",
-        headers: { Authorization: authToken },
+        credentials: "include",
       });
       dispatch(notificationAction.markAllRead());
     } catch (err) {
