@@ -1,45 +1,84 @@
-require("dotenv").config();
+require("dotenv").config({
+  path: require("node:path").join(__dirname, ".env"),
+  quiet: true,
+});
 const exp = require("express");
-const aiPromice = require("./config/gemini");
+const ai = require("./config/gemini");
+
 const app = exp();
-const PORT = process.env.PORT;
+const PORT = Number(process.env.PORT || 5009);
+const MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 
 // ! Middlewares
-app.use(exp.json());
-app.use((req, res, next) => {
-  console.log(req.url, req.method);
-  next();
+app.disable("x-powered-by");
+
+// ! Routes
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+  });
 });
 
-app.post("/ai/chat", async (req, res) => {
+app.post("/ai/chat", exp.json(), async (req, res) => {
+  const { message } = req.body || {};
+  if (typeof message !== "string" || !message.trim()) {
+    return res.status(400).json({
+      message: "message must be a non-empty string",
+    });
+  }
+
   try {
-    const { message } = req.body;
-
-    const ai = await aiPromice;
-
     const aiRes = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: MODEL,
       contents: message,
     });
-    console.log(aiRes.text);
+
+    const reply = aiRes.text;
+    if (typeof reply !== "string" || !reply.trim()) {
+      return res.status(502).json({
+        message: "Gemini returned no text",
+      });
+    }
+
     res.status(200).json({
-      aiRes: aiRes.text,
+      aiRes: reply,
     });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({
-      message: "Error at server side",
+  } catch {
+    console.error("Gemini request failed");
+    res.status(502).json({
+      message: "Unable to get a response from Gemini",
     });
   }
 });
 
-app.use((req, res, next) => {
-  console.log("Check your route");
-  res.status(200).json({
-    message: "Check your route",
+app.use((req, res) => {
+  res.status(404).json({
+    message: "Route not found",
   });
-  next();
 });
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid JSON body" });
+  }
+
+  if (err.status === 413) {
+    return res.status(413).json({ message: "Request body is too large" });
+  }
+
+  if (err.status === 415) {
+    return res
+      .status(415)
+      .json({ message: "Unsupported request body encoding" });
+  }
+
+  res.status(500).json({ message: "Internal server error" });
+});
+
 app.listen(PORT, () => {
   console.log(`Server is running on -> http://localhost:${PORT}`);
 });
